@@ -49,21 +49,16 @@ The site will be available at `http://localhost:5173`.
 
 ```
 portfolio/
-├── public/            # Static public assets
+├── assets/            # Source visual plates
+├── public/            # Static public assets (fonts, favicon, hero layers)
+├── scripts/           # Asset preparation scripts
 ├── src/
-│   ├── assets/        # Images & SVGs
-│   ├── components/    # React components
-│   │   ├── Hero       # Landing section
-│   │   ├── About      # About section
-│   │   ├── Projects   # Projects showcase
-│   │   ├── Contact    # Contact form
-│   │   ├── Navbar     # Navigation bar
-│   │   ├── Preloader  # Loading animation
-│   │   ├── CustomCursor # Custom cursor effect
-│   │   └── SectionDivider
-│   ├── App.jsx        # Root component
+│   ├── data/          # Project entries (projects.js)
+│   ├── App.jsx        # Portfolio sections and layout
+│   ├── SceneBackground.jsx # Scroll-linked backdrop and parallax layers
+│   ├── Portfolio.css  # Portfolio theme and responsive layout
 │   ├── main.jsx       # Entry point
-│   └── index.css      # Global styles
+│   └── index.css      # Font face and base element reset
 ├── index.html
 ├── vite.config.js
 └── package.json

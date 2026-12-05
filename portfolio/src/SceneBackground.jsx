@@ -1,11 +1,17 @@
 import { useEffect, useRef } from 'react';
 
+const MAX_SUBJECT_OPACITY = 0.34;
+
 const starPoints = [
   [78, 108, 1.5], [224, 332, 1], [346, 154, 1.2], [468, 704, 1.6],
   [590, 250, 1], [724, 814, 1.4], [862, 142, 1.3], [1010, 700, 1],
   [1188, 122, 1.7], [1300, 520, 1], [1374, 780, 1.3], [310, 850, 1],
   [112, 610, 1.2], [930, 420, 1.5], [1260, 314, 1], [600, 520, 1.1],
 ];
+
+const clamp01 = (value) => Math.max(0, Math.min(1, value));
+const translate3d = (x, y, suffix = '') =>
+  `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)${suffix}`;
 
 export default function SceneBackground() {
   const worldRef = useRef(null);
@@ -16,37 +22,60 @@ export default function SceneBackground() {
 
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const finePointer = window.matchMedia('(pointer: fine)');
+    let hero = document.querySelector('.hero');
+    let layersLoaded = false;
     let frame = 0;
     let pointerX = 0;
     let pointerY = 0;
 
     const update = () => {
       frame = 0;
-      const hero = document.querySelector('.hero');
-      const heroHeight = hero?.offsetHeight || window.innerHeight;
-      const heroProgress = Math.max(0, Math.min(1, window.scrollY / heroHeight));
-      const reveal = reducedMotion.matches
-        ? (heroProgress > 0.72 ? 0.34 : 0)
-        : Math.max(0, Math.min(0.34, (heroProgress - 0.28) / 0.65 * 0.34));
-      const scrollShift = reducedMotion.matches ? 0 : Math.min(window.scrollY, heroHeight * 2) * -0.025;
+      hero ??= document.querySelector('.hero');
 
-      if (heroProgress > 0.05) {
+      const heroHeight = Math.max(1, hero?.offsetHeight || window.innerHeight);
+      const heroProgress = clamp01(window.scrollY / heroHeight);
+      const reduce = reducedMotion.matches;
+      const revealProgress = reduce
+        ? (heroProgress > 0.72 ? 1 : 0)
+        : clamp01((heroProgress - 0.28) / 0.65);
+
+      // Defer loading heavy foreground cut-outs until the visitor begins scrolling past the hero.
+      if (!layersLoaded && heroProgress > 0.05) {
+        layersLoaded = true;
         world.querySelectorAll('[data-src]').forEach((image) => {
           image.src = image.dataset.src;
           image.removeAttribute('data-src');
         });
       }
 
-      world.style.setProperty('--scene-reveal', reveal.toFixed(3));
-      world.style.setProperty('--scene-map-transform', reducedMotion.matches
-        ? 'none'
-        : `translate3d(${(pointerX * 0.28).toFixed(1)}px, ${(pointerY * 0.28 + scrollShift).toFixed(1)}px, 0)`);
-      world.style.setProperty('--moon-transform', reducedMotion.matches
-        ? 'none'
-        : `translate3d(${(pointerX * 0.55).toFixed(1)}px, ${(pointerY * 0.55 + (1 - reveal / 0.34) * 24 + scrollShift * 0.35).toFixed(1)}px, 0) rotate(${((1 - reveal / 0.34) * -6).toFixed(2)}deg)`);
-      world.style.setProperty('--cat-transform', reducedMotion.matches
-        ? 'none'
-        : `translate3d(${(pointerX * 1.2).toFixed(1)}px, ${(pointerY * 1.2 + (1 - reveal / 0.34) * 36 + scrollShift * 0.65).toFixed(1)}px, 0)`);
+      world.style.setProperty('--scene-reveal', (revealProgress * MAX_SUBJECT_OPACITY).toFixed(3));
+
+      if (reduce) {
+        world.style.setProperty('--scene-map-transform', 'none');
+        world.style.setProperty('--moon-transform', 'none');
+        world.style.setProperty('--cat-transform', 'none');
+        return;
+      }
+
+      const scrollShift = Math.min(window.scrollY, heroHeight * 2) * -0.025;
+      const unrevealed = 1 - revealProgress;
+
+      world.style.setProperty(
+        '--scene-map-transform',
+        translate3d(pointerX * 0.28, pointerY * 0.28 + scrollShift),
+      );
+      world.style.setProperty(
+        '--moon-transform',
+        translate3d(
+          pointerX * 0.55,
+          pointerY * 0.55 + unrevealed * 24 + scrollShift * 0.35,
+          ` rotate(${(unrevealed * -6).toFixed(2)}deg)`,
+        ),
+      );
+      world.style.setProperty(
+        '--cat-transform',
+        translate3d(pointerX * 1.2, pointerY * 1.2 + unrevealed * 36 + scrollShift * 0.65),
+      );
     };
 
     const scheduleUpdate = () => {
@@ -67,6 +96,7 @@ export default function SceneBackground() {
       }
       scheduleUpdate();
     };
+
     const onVisibilityChange = () => {
       world.classList.toggle('is-document-hidden', document.hidden);
     };

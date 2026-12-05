@@ -4,6 +4,11 @@ $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $sourcePath = Join-Path $repo 'dist\hero_new.png'
 $outputDirectory = Join-Path $repo 'public\hero-layers'
+
+if (-not (Test-Path -LiteralPath $sourcePath)) {
+    throw "Source hero image not found at '$sourcePath'. Note: 'npm run build' clears dist/, so keep a copy of hero_new.png before building."
+}
+
 New-Item -ItemType Directory -Path $outputDirectory -Force | Out-Null
 
 $extractor = @'
@@ -13,28 +18,47 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 
 public static class HeroLayerExtractor {
-    public static void Extract(string sourcePath, string outputPath, int x, int y, int width, int height, PointF[] outline, bool ellipse, bool neutralMatte) {
-        using (var source = new Bitmap(sourcePath))
-        using (var maskLarge = new Bitmap(width * 4, height * 4, PixelFormat.Format32bppArgb))
-        using (var mask = new Bitmap(width, height, PixelFormat.Format32bppArgb))
-        using (var output = new Bitmap(width, height, PixelFormat.Format32bppArgb)) {
+    public static void ExtractEllipse(Bitmap source, string outputPath, Rectangle crop, int inset) {
+        Extract(source, outputPath, crop, false, g => {
+            // Inset avoids pulling dark sky pixels into the moon's anti-aliased edge.
+            g.FillEllipse(Brushes.White, inset, inset, crop.Width - inset * 2, crop.Height - inset * 2);
+        });
+    }
+
+    public static void ExtractPolygon(Bitmap source, string outputPath, Rectangle crop, PointF[] outline, bool neutralMatte) {
+        if (outline == null || outline.Length < 3) {
+            throw new ArgumentException("Polygon outline needs at least 3 points.", "outline");
+        }
+        Extract(source, outputPath, crop, neutralMatte, g => g.FillPolygon(Brushes.White, outline));
+    }
+
+    private static void Extract(Bitmap source, string outputPath, Rectangle crop, bool neutralMatte, Action<Graphics> fillMask) {
+        if (crop.X < 0 || crop.Y < 0 || crop.Width <= 0 || crop.Height <= 0 || crop.Right > source.Width || crop.Bottom > source.Height) {
+            throw new ArgumentOutOfRangeException("crop", "Crop rectangle exceeds source image bounds.");
+        }
+
+        using (var maskLarge = new Bitmap(crop.Width * 4, crop.Height * 4, PixelFormat.Format32bppArgb))
+        using (var mask = new Bitmap(crop.Width, crop.Height, PixelFormat.Format32bppArgb))
+        using (var output = new Bitmap(crop.Width, crop.Height, PixelFormat.Format32bppArgb)) {
             using (var maskGraphics = Graphics.FromImage(maskLarge)) {
                 maskGraphics.Clear(Color.Transparent);
                 maskGraphics.SmoothingMode = SmoothingMode.AntiAlias;
                 maskGraphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
                 maskGraphics.ScaleTransform(4f, 4f);
-                if (ellipse) maskGraphics.FillEllipse(Brushes.White, 8, 8, width - 16, height - 16);
-                else maskGraphics.FillPolygon(Brushes.White, outline);
+                fillMask(maskGraphics);
             }
+
             using (var graphics = Graphics.FromImage(mask)) {
                 graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                graphics.DrawImage(maskLarge, new Rectangle(0, 0, width, height));
+                graphics.DrawImage(maskLarge, new Rectangle(0, 0, crop.Width, crop.Height));
             }
-            for (var py = 0; py < height; py++) {
-                for (var px = 0; px < width; px++) {
+
+            for (var py = 0; py < crop.Height; py++) {
+                for (var px = 0; px < crop.Width; px++) {
                     var coverage = mask.GetPixel(px, py).A;
-                    var original = source.GetPixel(x + px, y + py);
+                    var original = source.GetPixel(crop.X + px, crop.Y + py);
                     if (neutralMatte) {
+                        // Fade saturated blue backdrop pixels while keeping neutral gray/white cat fur opaque.
                         var chroma = Math.Max(original.R, Math.Max(original.G, original.B)) - Math.Min(original.R, Math.Min(original.G, original.B));
                         var neutralCoverage = chroma <= 12 ? 255 : chroma >= 44 ? 0 : (44 - chroma) * 255 / 32;
                         coverage = (byte)(coverage * neutralCoverage / 255);
@@ -42,53 +66,48 @@ public static class HeroLayerExtractor {
                     output.SetPixel(px, py, Color.FromArgb(coverage, original.R, original.G, original.B));
                 }
             }
+
             output.Save(outputPath, ImageFormat.Png);
         }
     }
 }
 '@
 
+# Collect both Windows PowerShell (.NET Framework) and PowerShell 7 (System.Drawing.Common) assemblies.
 $references = [AppDomain]::CurrentDomain.GetAssemblies() |
     Where-Object { $_.GetName().Name -like 'System.Drawing*' -or $_.GetName().Name -like 'System.Private.Windows.*' } |
-    ForEach-Object { $_.Location } | Select-Object -Unique
+    ForEach-Object { $_.Location } |
+    Select-Object -Unique
 Add-Type -TypeDefinition $extractor -ReferencedAssemblies $references
-$source = [System.Drawing.Image]::FromFile($sourcePath)
+
+$moonPath = Join-Path $outputDirectory 'moon.png'
+$catPath = Join-Path $outputDirectory 'cat.png'
+
+[System.Drawing.PointF[]]$catOutline = @(
+    @( 26,168), @( 45,175), @( 75,185), @(100,186), @(125,182), @(150,170),
+    @(180,155), @(210,145), @(240,135), @(270,125), @(300,112), @(330,100),
+    @(360, 82), @(390, 65), @(420, 48), @(445, 35), @(473, 25),
+    @(478, 45), @(482, 70), @(485, 95), @(475,115),
+    @(472,140), @(478,165), @(476,200), @(482,240), @(485,275), @(484,310),
+    @(482,350), @(482,390), @(482,430), @(480,470), @(478,510), @(476,550),
+    @(473,590), @(470,630), @(466,670), @(460,710), @(458,745), @(455,775),
+    @(420,775), @(400,775), @(350,775), @(300,775), @(250,775), @(210,775),
+    @(170,775), @(135,775), @(100,775), @( 60,775), @( 70,760), @( 70,720),
+    @( 80,680), @( 90,640), @(100,600), @(110,550), @(120,510), @(125,475),
+    @(120,440), @(110,400), @( 95,360), @( 80,330), @( 65,300), @( 55,275),
+    @( 45,245), @( 40,215), @( 32,190)
+) | ForEach-Object { [System.Drawing.PointF]::new($_[0], $_[1]) }
+
+$source = [System.Drawing.Bitmap]::new($sourcePath)
 try {
     if ($source.Width -ne 2752 -or $source.Height -ne 1536) {
         throw "Expected the current 2752x1536 hero source; found $($source.Width)x$($source.Height). Re-measure the crop coordinates before extracting."
     }
+
+    [HeroLayerExtractor]::ExtractEllipse($source, $moonPath, [System.Drawing.Rectangle]::new(1627, 428, 334, 334), 8)
+    [HeroLayerExtractor]::ExtractPolygon($source, $catPath, [System.Drawing.Rectangle]::new(1330, 760, 510, 776), $catOutline, $true)
 } finally {
     $source.Dispose()
 }
 
-$moonPath = Join-Path $outputDirectory 'moon.png'
-[HeroLayerExtractor]::Extract($sourcePath, $moonPath, 1627, 428, 334, 334, @(), $true, $false)
-
-$catOutline = @(
-    [System.Drawing.PointF]::new(26,168), [System.Drawing.PointF]::new(45,175), [System.Drawing.PointF]::new(75,185),
-    [System.Drawing.PointF]::new(100,186), [System.Drawing.PointF]::new(125,182), [System.Drawing.PointF]::new(150,170),
-    [System.Drawing.PointF]::new(180,155), [System.Drawing.PointF]::new(210,145), [System.Drawing.PointF]::new(240,135),
-    [System.Drawing.PointF]::new(270,125), [System.Drawing.PointF]::new(300,112), [System.Drawing.PointF]::new(330,100),
-    [System.Drawing.PointF]::new(360,82), [System.Drawing.PointF]::new(390,65), [System.Drawing.PointF]::new(420,48),
-    [System.Drawing.PointF]::new(445,35), [System.Drawing.PointF]::new(473,25),
-    [System.Drawing.PointF]::new(478,45), [System.Drawing.PointF]::new(482,70), [System.Drawing.PointF]::new(485,95),
-    [System.Drawing.PointF]::new(475,115),
-    [System.Drawing.PointF]::new(472,140), [System.Drawing.PointF]::new(478,165), [System.Drawing.PointF]::new(476,200),
-    [System.Drawing.PointF]::new(482,240), [System.Drawing.PointF]::new(485,275), [System.Drawing.PointF]::new(484,310),
-    [System.Drawing.PointF]::new(482,350), [System.Drawing.PointF]::new(482,390), [System.Drawing.PointF]::new(482,430),
-    [System.Drawing.PointF]::new(480,470), [System.Drawing.PointF]::new(478,510), [System.Drawing.PointF]::new(476,550),
-    [System.Drawing.PointF]::new(473,590), [System.Drawing.PointF]::new(470,630), [System.Drawing.PointF]::new(466,670),
-    [System.Drawing.PointF]::new(460,710), [System.Drawing.PointF]::new(458,745), [System.Drawing.PointF]::new(455,775),
-    [System.Drawing.PointF]::new(420,775), [System.Drawing.PointF]::new(400,775), [System.Drawing.PointF]::new(350,775), [System.Drawing.PointF]::new(300,775), [System.Drawing.PointF]::new(250,775),
-    [System.Drawing.PointF]::new(210,775), [System.Drawing.PointF]::new(170,775), [System.Drawing.PointF]::new(135,775),
-    [System.Drawing.PointF]::new(100,775), [System.Drawing.PointF]::new(60,775), [System.Drawing.PointF]::new(70,760), [System.Drawing.PointF]::new(70,720),
-    [System.Drawing.PointF]::new(80,680), [System.Drawing.PointF]::new(90,640), [System.Drawing.PointF]::new(100,600),
-    [System.Drawing.PointF]::new(110,550), [System.Drawing.PointF]::new(120,510), [System.Drawing.PointF]::new(125,475),
-    [System.Drawing.PointF]::new(120,440), [System.Drawing.PointF]::new(110,400), [System.Drawing.PointF]::new(95,360),
-    [System.Drawing.PointF]::new(80,330), [System.Drawing.PointF]::new(65,300), [System.Drawing.PointF]::new(55,275),
-    [System.Drawing.PointF]::new(45,245), [System.Drawing.PointF]::new(40,215), [System.Drawing.PointF]::new(32,190)
-)
-$catPath = Join-Path $outputDirectory 'cat.png'
-[HeroLayerExtractor]::Extract($sourcePath, $catPath, 1330, 760, 510, 776, $catOutline, $false, $true)
-
-Write-Output "Prepared $moonPath and $catPath from dist\hero_new.png"
+Write-Output "Prepared $moonPath and $catPath from $sourcePath"

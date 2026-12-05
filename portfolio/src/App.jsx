@@ -2,19 +2,25 @@ import { useState } from 'react';
 import projects from './data/projects';
 import heroPlate from '../assets/plates/hero-collage.png';
 import SceneBackground from './SceneBackground';
-import './App.css';
 import './Portfolio.css';
+
+const navLinks = [
+  ['About', '#about'],
+  ['Work', '#work'],
+  ['Side quests', '#side-quests'],
+  ['Contact', '#contact'],
+];
 
 const interests = ['Coding', 'Chess', 'Cats', 'Robots'];
 
+const socialLinks = [
+  ['GitHub', 'https://github.com/adityayadav171106'],
+  ['LinkedIn', 'https://www.linkedin.com/in/aditya-yadav-a183b8330'],
+  ['Instagram', 'https://www.instagram.com/adi_likes_cats/'],
+];
+
 function Navigation() {
   const [menuOpen, setMenuOpen] = useState(false);
-  const links = [
-    ['About', '#about'],
-    ['Work', '#work'],
-    ['Side quests', '#side-quests'],
-    ['Contact', '#contact'],
-  ];
 
   return (
     <header className="site-header">
@@ -30,7 +36,7 @@ function Navigation() {
         <span className={`menu-toggle__glyph ${menuOpen ? 'is-open' : ''}`} aria-hidden="true"><i /><i /></span>
       </button>
       <nav id="site-navigation" className={`site-nav ${menuOpen ? 'is-open' : ''}`} aria-label="Main navigation">
-        {links.map(([label, href]) => (
+        {navLinks.map(([label, href]) => (
           <a key={href} href={href} onClick={() => setMenuOpen(false)}>{label}</a>
         ))}
       </nav>
@@ -118,7 +124,7 @@ function SideQuests() {
         <p>Not a live activity feed. Just a few interests that tend to pull me in.</p>
         <ul className="interest-list">
           {interests.map((interest, index) => (
-            <li key={interest}><span>0{index + 1}</span>{interest}<span className="interest-list__asterisk" aria-hidden="true">✳</span></li>
+            <li key={interest}><span>{String(index + 1).padStart(2, '0')}</span>{interest}<span className="interest-list__asterisk" aria-hidden="true">✳</span></li>
           ))}
         </ul>
       </div>
@@ -128,12 +134,6 @@ function SideQuests() {
 }
 
 function Contact() {
-  const socials = [
-    ['GitHub', 'https://github.com/adityayadav171106'],
-    ['LinkedIn', 'https://www.linkedin.com/in/aditya-yadav-a183b8330'],
-    ['Instagram', 'https://www.instagram.com/adi_likes_cats/'],
-  ];
-
   return (
     <footer className="contact section-shell" id="contact" aria-labelledby="contact-title">
       <div className="contact__main">
@@ -143,7 +143,7 @@ function Contact() {
       <div className="contact__bottom">
         <span>Made with curiosity by Aditya.</span>
         <nav aria-label="Social links">
-          {socials.map(([name, url]) => <a key={name} href={url} target="_blank" rel="noreferrer">{name}<span aria-hidden="true">↗</span></a>)}
+          {socialLinks.map(([name, url]) => <a key={name} href={url} target="_blank" rel="noreferrer">{name}<span aria-hidden="true">↗</span></a>)}
         </nav>
         <span>© {new Date().getFullYear()}</span>
       </div>

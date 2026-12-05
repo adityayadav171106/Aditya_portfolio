@@ -49,10 +49,11 @@ In the project directory, you can run:
 
 ## 📁 Project Structure
 
-- `src/components/`: Reusable UI components (Hero, Projects, Contact, etc.)
-- `src/assets/`: Static assets like images and fonts.
-- `src/App.jsx`: Main application component and routing.
-- `src/index.css`: Global styles and CSS variables.
+- `src/App.jsx`: Portfolio sections (`Navigation`, `Hero`, `About`, `Work`, `SideQuests`, `Contact`).
+- `src/SceneBackground.jsx`: Fixed celestial backdrop and scroll-driven layer reveals.
+- `src/data/projects.js`: Project archive entries.
+- `src/Portfolio.css` & `src/index.css`: Theme tokens, responsive styles, and base reset.
+- `scripts/prepare-hero-layers.ps1`: Extracts `moon.png` and `cat.png` layers from `dist/hero_new.png`.
 
 ---
 
